@@ -47,7 +47,7 @@ from the UA team's public S3 bucket.
 |---|---|
 | Source code | https://github.com/Aquaveo/fimbench-gui (`main` is the release branch) |
 | Production | https://fimbench.tethys.ciroh.org/ (standalone Tethys site) |
-| Production static assets | `https://ciroh-portal-assets.s3.amazonaws.com/static/fimbench_gui/` |
+| Production static assets | Built JS/CSS uploaded to S3 at deploy time, e.g. `https://ciroh-portal-assets.s3.amazonaws.com/static/fimbench_gui/frontend/main.js`. The folder itself returns 403 (S3 doesn't allow listing); individual files load. |
 | Deployment repo | https://github.com/CIROH-UA/tethysportal-ciroh (`deploy/fimbench/`, submodule `apps/fimbench`) |
 | Data | `https://sdmlab.s3.amazonaws.com/FIM_Database/` (UA team's bucket) |
 | Tickets | OpenProject, https://scrum.aquaveo.com, parent work package [22176](https://scrum.aquaveo.com/work_packages/22176) |
