@@ -4,28 +4,26 @@ A handoff guide for the developer who takes over the FIMbench GUI. It covers wha
 [README](../README.md) and [CLAUDE.md](../CLAUDE.md) don't: how the app fits into the
 wider FIM ecosystem, how a change gets to production, and what is still open.
 
-> **Status (2026-12-02):** Part 1 is written: sections 0, 1, 5 and 7. Part 2 (sections 2, 3,
-> 4, 6, 8 and the appendix) is tracked as FIMBENCH-FE19
-> ([OpenProject #24928](https://scrum.aquaveo.com/work_packages/24928)).
+> **Status (2026-12-15):** complete, written for the December 2026 handoff. It describes
+> `main` at commit `7e2eaa7` plus the open branches listed in §7.
 >
-> The README is partly out of date. It still says data comes from a local MinIO mirror and
-> that the Return Period filter isn't wired up. Neither is true any more (see
-> [§7.2](#72-known-issues-and-tech-debt)). Where the two documents disagree, trust this guide
-> and the code.
+> The README and CLAUDE.md are partly out of date. They still describe a local MinIO mirror
+> and an unwired Return Period filter (see [§7.2](#72-known-issues-and-tech-debt-not-ticketed)). Where
+> they disagree with this guide, trust this guide and the code.
 
 ## Contents
 
 0. [Read me first](#0-read-me-first)
 1. [The FIM ecosystem](#1-the-fim-ecosystem)
-2. Local development setup *(Part 2)*
-3. Code tour *(Part 2)*
-4. Testing and quality *(Part 2)*
+2. [Local development setup](#2-local-development-setup)
+3. [Code tour](#3-code-tour)
+4. [Testing and quality](#4-testing-and-quality)
 5. [Shipping a change](#5-shipping-a-change)
-6. Project management *(Part 2)*
+6. [Project management](#6-project-management)
 7. [Open work and known issues](#7-open-work-and-known-issues)
-8. History and decisions *(Part 2)*
+8. [History and decisions](#8-history-and-decisions)
 
-Appendix: glossary, links, credentials checklist *(Part 2)*
+[Appendix](#appendix): glossary, links, access checklist
 
 ---
 
@@ -59,9 +57,9 @@ Ask your lead (Nathan Swain) for any of these you don't have:
 
 - [ ] Write access to `Aquaveo/fimbench-gui` (and `Aquaveo/tethysapp-fimeval-gui` if you take FIMeval too)
 - [ ] A GitHub account that can open issues on `CIROH-UA/tethysportal-ciroh` (needed to request deploys)
-- [ ] An OpenProject account on scrum.aquaveo.com and an API token if you script it (see §6, Part 2)
+- [ ] An OpenProject account on scrum.aquaveo.com and an API token if you script it (see §6)
 - [ ] An invite to the FIM Ecosystem demo meetings with the UA team
-- [ ] A local checkout that builds and passes tests. See CLAUDE.md "Commands" for now; §2 in Part 2 will cover setup in full.
+- [ ] A local checkout that builds and passes tests. See §2.
 
 You **don't** need AWS credentials. The data bucket is public-read, and the production build
 and deploy run in the portal repo's GitHub Actions.
@@ -149,6 +147,215 @@ Things to know about the data:
   CLAUDE.md.
 - To ask the UA team for a catalog change, send Dipsikha one consolidated list. That
   worked better than a stream of small requests.
+
+---
+
+## 2. Local development setup
+
+The app was developed on Windows 11 + WSL2 (Ubuntu 24.04), and it runs the same way on plain Linux or macOS.
+
+### 2.1 Prerequisites
+
+| Tool | Notes |
+|---|---|
+| Git and the GitHub CLI (`gh`) | `gh` is handy for PRs and for filing deploy issues |
+| Node.js | A current release. The dev machine ran Node 25 |
+| Conda (Miniconda) | Only needed to run the app inside Tethys (§2.3) |
+| Tethys Platform 4 | Installed into a conda env, e.g. `conda create -n tethys -c conda-forge tethys-platform` and then `tethys gen portal_config` / `tethys db configure`. Follow the Tethys 4 docs |
+
+### 2.2 Frontend only (this is how most work gets done)
+
+```sh
+git clone https://github.com/Aquaveo/fimbench-gui.git
+cd fimbench-gui/reactapp
+npm install
+npm run dev            # http://localhost:5173
+```
+
+You don't need Tethys for this. The catalog, tiles and downloads all come straight from the public S3 bucket (§1.2), and Vite hot-reloads as you edit.
+
+The dev server has three harmless quirks:
+
+- **Broken logo images.** The header and footer images are served by Tethys under `/static/fimbench_gui/`, and Vite has no Tethys behind it.
+- **502 errors in the console.** `vite.config.ts` proxies `/apps` to Tethys on `:8000`, so those requests fail when Tethys isn't running.
+- **"Run in FIMeval" opens a blank page.** Without `VITE_FIMEVAL_ORIGIN` the link points at `localhost:5173/handoff/...`, which doesn't exist (§1.1). Add the variable to `reactapp/.env` (below) and restart Vite.
+
+### 2.3 Inside Tethys (to test the Python side)
+
+```sh
+conda activate tethys
+cd fimbench-gui
+tethys install -d          # dev install. It asks for the four custom settings (below)
+cd reactapp && npm run build && cd ..    # builds into tethysapp/fimbench_gui/public/frontend/
+tethys manage start        # http://localhost:8000/apps/fimbench-gui/
+```
+
+The four custom settings (`s3_allowed_host`, `s3_bucket_url`, `s3_catalog_key`, `s3_viz_tiles`) are marked required, but the frontend doesn't read them (§7.2). Any non-empty value works. The bucket URLs from the `.env` below are the sensible choice.
+
+### 2.4 Reproducing the production build
+
+Production builds differently from a local build (§5.3). To see exactly what users get:
+
+```sh
+cd reactapp
+VITE_FIMEVAL_ORIGIN=https://fimeval.tethys.ciroh.org npm run build -- --base=/
+npm run preview -- --base=/        # http://localhost:4173
+```
+
+Images under `/static/` will still be broken. In production those paths are rewritten to the S3 static host.
+
+### 2.5 Environment variables
+
+`reactapp/.env` is gitignored and not in the repo. Create it yourself:
+
+```sh
+# reactapp/.env
+VITE_FIMEVAL_ORIGIN=https://fimeval.tethys.ciroh.org   # used: the "Run in FIMeval" target
+```
+
+| Variable | Used? | What it does |
+|---|---|---|
+| `VITE_FIMEVAL_ORIGIN` | **Yes** | Origin for "Run in FIMeval" links. Without it the link uses the page's own origin. Baked in at build time |
+| `VITE_TETHYS_BASE_URL`, `VITE_BUCKET_URL`, `VITE_CATALOG_KEY`, `VITE_VIZ_TILES`, `VITE_VIZ_TILES_LOCATION` | No | Left over from the MinIO era. Older `.env` files have them, but no code reads them |
+
+Vite reads `.env` **only at startup**, so restart `npm run dev` after editing it.
+
+### 2.6 Ports
+
+| Service | Port |
+|---|---|
+| Vite dev server | 5173 |
+| `vite preview` | 4173 |
+| Tethys / Django | 8000 |
+
+The README and CLAUDE.md also list MinIO on 9000. That is no longer needed.
+
+---
+
+## 3. Code tour
+
+### 3.1 Layout
+
+```
+fimbench-gui/
+├── reactapp/                      # the actual app (React 19 + TypeScript + Vite)
+│   ├── components/                # big UI pieces (note: outside src/)
+│   │   ├── Map.tsx                # MapLibre map, catalog fetch, layers, popups, selection (~1000 lines)
+│   │   ├── FIMTable.tsx           # results table, Info modal, downloads, bulk zip (~700 lines)
+│   │   ├── FilterSidebar.tsx      # tier / HUC8 / state / date / return period filters
+│   │   ├── HeaderBar.tsx, Footer.tsx, WelcomeModal.tsx, ColorblindToggle.tsx, TierBadge.tsx
+│   │   └── DownloadIcon.tsx       # inline SVG icons for buttons
+│   └── src/
+│       ├── main.tsx               # router: "/" → App, "/docs" → DocsPage
+│       ├── App.tsx                # top-level state and layout (sidebar | map / table split)
+│       ├── DocsPage.tsx           # the in-app Documentation page (static content)
+│       ├── types/                 # CatalogRecord (catalog.ts), FIMRecord (fimRecord.ts), Filters
+│       ├── utils/                 # pure logic, each with a *.test.ts next to it
+│       ├── context/               # colorMode (colorblind palette), download (bulk download progress)
+│       └── config.ts, theme.ts    # config.ts is mostly dead code (§7.2)
+└── tethysapp/fimbench_gui/        # thin Tethys wrapper
+    ├── app.py                     # app registration + custom settings
+    ├── controllers.py             # home() serves the SPA; tile_proxy() is legacy
+    ├── templates/fimbench_gui/index.html
+    ├── scripts/                   # one-off data utilities from the MinIO era (download, tiles, COG)
+    └── tests/tests.py             # Django tests for the two controllers
+```
+
+### 3.2 How data flows
+
+```
+catalog_core.json (S3) ──fetch once──► Map.tsx  catalogRef (all ~200 records)
+                                          │
+        FilterSidebar ──filters──► App ──►│ recordMatchesFilters()  (utils/filters.ts)
+                                          │   ├─ centroid GeoJSON source  ← filtered records
+                                          │   └─ map.setFilter('fim-layer') on the vector tiles
+                                          │
+                       on map idle/move:  queryRenderedFeatures → unique CatalogRecords
+                                          │
+                          onFeaturesChange ▼
+                                App.visibleFeatures ──► FIMTable  (recordFromCatalog → FIMRecord rows)
+```
+
+Points to know:
+
+- **The table only lists what the map currently shows.** It is fed from `queryRenderedFeatures`, so panning or zooming changes the rows. That is by design ("results in the current view"). It is also why filter changes have to wait for the map to go idle (fixed in PRs #22 and #29).
+- **Two map layers share one tier color scheme.** Centroids (`centroids-layer`, GeoJSON built from the catalog) show at low zoom, and extent polygons (`fim-layer`, vector tiles) show at high zoom, with a crossfade between zoom 7 and 8.
+- **Selection** is a `Set` of `site_id`s held in `App.tsx`. Clicks on the map and on table rows both update it. Non-selected features fade to gray.
+- **Catalog first, metadata JSON only on demand.** The table, popup and filters read only the catalog. The per-record `_metadata.json` is fetched only for the Info modal and the `.json` export. Keep it that way: one catalog fetch is fast, and 200 metadata fetches are not.
+- **Bulk download** zips up to 10 records in the browser (`DOWNLOAD_CAP` in `FIMTable.tsx`, JSZip). For more, the UI points users to the FIMeval Python API. Its progress lives in `context/download.tsx` so it survives navigating to `/docs`.
+
+### 3.3 Key types and utilities
+
+| File | What it holds |
+|---|---|
+| `src/types/catalog.ts` | `CatalogRecord`: one catalog entry, typed loosely because the upstream schema drifts. `isValidHuc8`, `toHuc8Array` |
+| `src/types/fimRecord.ts` | `FIMRecord`: the shape a table row and the Info modal use |
+| `src/utils/recordFromCatalog.ts` | `CatalogRecord` → `FIMRecord`. `PLATFORM_BY_TIER` is the fallback for records without `platform` |
+| `src/utils/filters.ts` | All filter logic: `recordMatchesFilters`, state parsing (`COUNTRY_TOKENS` drops `USA`/`MX`), strict `YYYY-MM-DD` dates, return period |
+| `src/utils/minio.ts` | Builds the `.tif`, `_metadata.json` and `_AOI.gpkg` URLs from a record. The name is historical: it points at S3 |
+| `src/utils/eventMagnitude.ts` | The popup's "Event magnitude" row from the catalog's recurrence and discharge fields |
+| `src/utils/fimevalHandoff.ts` | The "Run in FIMeval" URL (§1.1) |
+| `src/utils/tierColors.ts` | Tier colors: the default palette and the colorblind-safe one |
+| `src/utils/pagination.ts`, `toggle.ts`, `dateFormat.ts`, `contrast.ts` | Small helpers |
+
+### 3.4 Where to make common changes
+
+| Change | Where |
+|---|---|
+| A new catalog field in the table or popup | Add it to `CatalogRecord` → map it in `recordFromCatalog` (and `FIMRecord`) → table column in `FIMTable.tsx` and/or popup row in `Map.tsx` (`buildClickPopupHtml`) |
+| A new filter | `types/filters.ts` (type + default) → UI in `FilterSidebar.tsx` → logic in `recordMatchesFilters` (with tests) → the condition in `Map.tsx`'s filter effect that decides between tier-only and site-id filtering |
+| A basemap | `BASEMAPS` in `Map.tsx` (or in `src/utils/basemaps.ts` once the hybrid-basemap branch merges, §7) |
+| Text on the Documentation page | `src/DocsPage.tsx` |
+| A tier color | `src/utils/tierColors.ts`, and update the legend and CLAUDE.md |
+
+---
+
+## 4. Testing and quality
+
+### 4.1 The checks (run all three before every PR)
+
+```sh
+cd reactapp
+npx tsc -b        # type-check (strict)
+npm run lint      # ESLint
+npm test          # Vitest: 130 tests in 10 files as of 2026-12
+```
+
+There is **no CI** on this repo. Nothing runs these checks for you, so run them yourself.
+
+Unit tests cover the pure logic in `src/utils` and `src/types`. Each test sits next to its module as `*.test.ts`. The components (`Map.tsx`, `FIMTable.tsx`) have **no** unit tests, so verify UI changes in a browser.
+
+### 4.2 Python tests
+
+```sh
+conda activate tethys
+tethys manage test tethysapp/fimbench_gui/tests
+```
+
+These are a handful of Django tests for `home()` and `tile_proxy()`, including path-traversal and bad-coordinate rejection. They only matter if you touch the Python side. If `tile_proxy` is removed (§7.2), remove its tests too.
+
+### 4.3 Checking in a real browser
+
+For anything visual, click through it in a browser. The minimum after any change is:
+
+1. Toggle each tier and confirm the table and map agree.
+2. Enter a HUC8 ID, pick a state, and narrow the date range.
+3. Click a point and check the popup's rows and buttons. Open Info, try one download, and click "Run in FIMeval".
+4. Switch basemaps with a feature selected (the selection must survive).
+5. Repeat once at phone width (sidebar and table collapse below 768 px).
+
+For automated checks, a headless [Playwright](https://playwright.dev) script against `npm run dev` works well. The dev build exposes `window.map`, the MapLibre instance, which makes it easy to jump to a record or read layers and paint properties. Watch out for two things:
+
+- The welcome modal shows on first load unless `localStorage['fimbench.welcomeSeen']` is set. Close it with `[role="dialog"] button[aria-label="Close"]`.
+- The table only fills after the map goes idle (§3.2), so wait for it.
+
+On WSL, Chromium may need `libnss3`, `libnspr4` and `libasound2t64` installed.
+
+### 4.4 Security and robustness
+
+PR #19 did an XSS and path-traversal pass. Popup HTML escapes catalog values, and the tile proxy validates coordinates. Ticket 22626 tracks the rest: load testing, edge cases, parsing robustness and a security audit. Load-testing notes are in [`load-testing-analysis.md`](load-testing-analysis.md).
+
+When you add popup or modal content built from catalog or metadata strings, escape it. That data comes from outside the app.
 
 ---
 
@@ -248,25 +455,65 @@ it, and get it written into this section.
 
 ---
 
+## 6. Project management
+
+Work is tracked in Aquaveo's OpenProject at https://scrum.aquaveo.com, which needs an Aquaveo account. This repo is **public**, so this section gives conventions only. Ask Nathan for billing codes and anything else internal.
+
+### 6.1 Where tickets go
+
+- All FIMbench GUI tickets are children of work package [22176](https://scrum.aquaveo.com/work_packages/22176), "BYU CIROH Phase II: FIMBench on Tethys w/ React". It shows as Closed, but new children can still be added.
+- FIMeval and FIMsim have their own parents. Don't file their work under 22176.
+
+### 6.2 Naming
+
+```
+BYU CIROH: FIMbench GUI – [Feature|Bug|Refactor|Docs|Deployment] <Area>: <Title> (FIMBENCH-FE<nn>)
+```
+
+- That's an en dash after "GUI", and the number is zero-padded. Backend work would be `FIMBENCH-BE<nn>`, but none exists yet.
+- **The next free key is FE20** (as of 2026-12-15). OpenProject's subject search is unreliable, so to find the highest key in use, open 22176 and read its list of children.
+- Put the key in the branch name and PR title too, e.g. `fix/fe16-table-page-clamp`.
+
+### 6.3 Fields and habits
+
+| Field | Convention |
+|---|---|
+| Type / Assignee | Task, assigned to yourself |
+| Work (estimate) | Real working hours, 8 h per day. **16 h maximum per ticket**: split anything bigger. The planning tool warns above 16 h and errors above 40 h |
+| Sprint Date | Sprints are one week and dated on Wednesdays. Set it only on tickets you're actively working that week, and leave it blank otherwise |
+| Focus | On for active work, **off when the ticket closes** |
+| Billing code, Team, Backlog, etc. | Copy them from a recent sibling ticket |
+| Description | One-paragraph summary, then a checklist of acceptance items (`* [ ]`), optionally followed by "Implementation Tasks" and "Out of Scope" |
+
+Workflow habits:
+
+- Statuses go New → In development → Closed. You can't reach "Rejected" yourself, so for a duplicate, close it with a comment and ask Nathan to reject it.
+- **Close a ticket when its PR is open and verified**, not when it merges. Merging is the reviewer's step. Closing means Closed, 100%, Remaining Work 0, Focus off.
+- The weekly budget is about 40 h of ticketed work **across all the apps you work on**, not FIMbench alone.
+- Aquaveo's Claude Code OpenProject plugin (`aquaveo-openproject`) can create, update and close tickets from the terminal with your own API token.
+
+---
+
 ## 7. Open work and known issues
 
-*As of 2026-12-02. OpenProject is the source of truth for status; this section adds the
+*As of 2026-12-15. OpenProject is the source of truth for status; this section adds the
 context.*
 
 ### 7.1 Open tickets (children of [22176](https://scrum.aquaveo.com/work_packages/22176))
 
 | Ticket | Status | What it is | Next step |
 |---|---|---|---|
-| [24024](https://scrum.aquaveo.com/work_packages/24024) FE18: Go-live | In development | Ship PRs #27-#33 to production | Both sides are deployed: FIMbench via portal #113/#114 + #116 (2026-11-05), FIMeval via #117/#118 (2026-11-13). Run the end-to-end check: on the live site, click "Run in FIMeval", sign in, and confirm the New Evaluation page shows the benchmark. If it works, close the ticket. |
-| [24928](https://scrum.aquaveo.com/work_packages/24928) FE19: Developer's Guide Part 2 | New | §2, §3, §4, §6, §8 and the appendix of this guide | Being written before the handoff (Dec 2026). |
+| [24928](https://scrum.aquaveo.com/work_packages/24928) FE19: Developer's Guide | New | This guide | Done on branch `docs/fe19-developers-guide`. Open the PR, then close the ticket. |
+| *(no ticket)* Hybrid basemaps | Built, not merged | "Imagery + Labels" and "Imagery + Labels + Roads" basemap options, shown to the UA team in Dec 2026 | Branch `feat/imagery-hybrid-basemap` (tested, 133 unit tests pass). Ask the UA team which option they want, drop the other if needed, and open a PR. Labels currently draw under the FIM points; moving them on top is a small change. Ticket it as FE20. |
 | [22626](https://scrum.aquaveo.com/work_packages/22626) Testing & security hardening | In development, 25% | Load testing, edge cases, parsing robustness, security audit | XSS and path-traversal checks were done in PR #19. Load-testing notes are in [`load-testing-analysis.md`](load-testing-analysis.md). The rest of the checklist is in the ticket. |
 | [23594](https://scrum.aquaveo.com/work_packages/23594) FE14: Country filter | New | Country filter for future non-US floods | **Blocked on the UA team.** They have not decided how countries will appear in the catalog. Today the only non-US token is `MX`, which is dropped from the State list (PR #28). |
 | [22633](https://scrum.aquaveo.com/work_packages/22633) Manuscript review | On hold, 35% | Review the FIMbench paper's platform section | Waiting on the UA team. Our draft text is in [`paper_platform_section.md`](../paper_platform_section.md). |
 | [22397](https://scrum.aquaveo.com/work_packages/22397) HWM date-extraction note | On hold | A docs note on how High Water Mark dates are derived | Waiting on the UA team for the method. |
 
-The FIMeval-side ticket [22865](https://scrum.aquaveo.com/work_packages/22865)
+The go-live ticket FE18 (24024) was closed on 2026-12-03 after the handoff was verified end
+to end on production. The FIMeval-side ticket [22865](https://scrum.aquaveo.com/work_packages/22865)
 (FIMEVAL-BE18, the handoff receiver) is still marked New, although that code is merged and
-deployed. Update it together with FE18.
+deployed. Close it.
 
 ### 7.2 Known issues and tech debt (not ticketed)
 
@@ -279,12 +526,105 @@ deployed. Update it together with FE18.
 | `tile_proxy` controller looks unused | `tethysapp/fimbench_gui/controllers.py` | It is left over from the MinIO setup. The frontend now loads tiles straight from S3. |
 | Placeholder overlay config | `reactapp/src/config.ts` (`FIM_IMAGE_CONFIG`) | Test images from Wikimedia, referenced nowhere. Dead code. |
 | PR [#20](https://github.com/Aquaveo/fimbench-gui/pull/20) still open | GitHub | "Make Vite base path configurable via VITE_BASE_URL". Production uses `--base=/` instead (§5.3), so it is not needed. Close it, or merge it if a cleaner build line is wanted. |
-| Stale local branches | local clones | About 20 merged branches, including `demo-2026-10-28`. Delete them on any machine where they exist. |
+| Stale branches | GitHub and local clones | Remote branches `feat/fema-ble-metadata-and-filter-fixes`, `task/9-edge-cases` and `task/9-lint-fixes` are left over from merged work, and old clones may hold about 20 merged local branches. Check each is merged, then delete it. |
 
 ### 7.3 Waiting on others
 
 | Item | Waiting on | Context |
 |---|---|---|
-| "Imagery Hybrid" basemap (satellite with labels) | UA team's preference: with roads, or labels only | Not started. Esri has no single hybrid tile URL. It needs World_Imagery plus the transparent `Reference/World_Boundaries_and_Places` (and optionally `Reference/World_Transportation`) layers, each as its own MapLibre source, imagery first. The basemaps are in `Map.tsx`. |
+| Which hybrid basemap to keep | UA team | See the hybrid-basemaps row in §7.1. |
 | Country representation in the catalog | UA team | Blocks FE14 (above). |
 | `platform` and other catalog fields | UA team | `platform` landed in catalog v3. Future field changes will need matching app updates. See §1.2. |
+
+---
+
+## 8. History and decisions
+
+### 8.1 Timeline
+
+| When | What |
+|---|---|
+| Apr 2026 | First version: map/table selection both ways, filters, branding (PRs #1–#5) |
+| May 2026 | Welcome modal, Documentation page, colorblind palette, bulk download capped at 10, testing and security pass (PRs #6–#19) |
+| Oct 2026 | FEMA BLE tier rename, metadata display, AOI downloads, table and popup built from the catalog, then fixes after the UA team's catalog v3 change (PRs #22–#32) |
+| Nov 2026 | "Run in FIMeval" handoff (PR #33). The first standalone production deploy is live at fimbench.tethys.ciroh.org (portal #113–#116), and FIMeval's receiver followed (portal #117/#118) |
+| Dec 2026 | Hybrid basemap preview shown to the UA team. This guide written for the handoff |
+
+### 8.2 Decisions worth knowing
+
+Each one records what was decided, why, and what that means for later changes.
+
+**Production is a standalone Tethys site, not a portal app.** CIROH runs each app on its own hostname (`fimbench.tethys.ciroh.org`), which is why the build needs `--base=/` and an explicit FIMeval origin (§5.3). If CIROH ever moves FIMbench back under a multi-app portal, both of those change.
+
+**MinIO was retired; the browser reads S3 directly.** Early on, the bucket had no CORS policy, so data was mirrored to a local MinIO and tiles went through `tile_proxy`. Once the UA team opened up the bucket, the frontend switched to `sdmlab.s3.amazonaws.com`. The leftovers are listed in §7.2.
+
+**The catalog is the source of truth for the table and popup** (PRs #24, #26). Fetching each record's metadata JSON was slow and broke when its keys changed. The UA team added the needed fields to `catalog_core.json` (recurrence, discharge, gauge ID, acquisition time, later `platform`). When you need a new field, ask them to add it to the catalog rather than fetching metadata files.
+
+**`parseRecord` was retired** (PR #32). It read metadata JSON keys that catalog v3 renamed, and it had silently returned nothing since. `FIMRecord` is now built only by `recordFromCatalog`.
+
+**"Quality" became "Product Category"** (PR #31). This follows the UA team's terminology in metadata v3. The catalog key is still `quality` in places, and the code accepts both `product_category` and `quality`.
+
+**Tier 4 is called FEMA BLE.** These are synthetic Base Level Engineering events with 100- and 500-year return periods. The catalog tags them `FEMA_BLE`, and they have **no event dates**, so they always pass the date filter on purpose.
+
+**Country tokens are dropped from the state filter** (PRs #22, #28). The catalog's `state` field once carried `", USA"`, and one San Diego HWM record carries `MX`. Both are filtered out of the State list. A real country filter (FE14) waits on the UA team.
+
+**Bulk download is capped at 10 records** (PR #13). Zipping happens in the browser, so the cap keeps memory and S3 traffic sane. Larger pulls go through the FIMeval Python API (`pip install fimeval`).
+
+**Filter changes wait for the map, not `isStyleLoaded()`** (PRs #17, #29). `isStyleLoaded()` is false whenever any tile is loading, which silently dropped filter changes. The code checks that the layers exist instead. Don't "simplify" it back.
+
+### 8.3 Related material
+
+- `docs/superpowers/` holds the spec and plan for the May 2026 mobile-responsiveness work.
+- [`paper_platform_section.md`](../paper_platform_section.md) is our draft of the platform section for the UA team's FIMbench manuscript.
+
+---
+
+## Appendix
+
+### A. Glossary
+
+| Term | Meaning |
+|---|---|
+| **FIM** | Flood Inundation Map: a raster of which cells flooded |
+| **Benchmark FIM** | A FIM treated as ground truth when scoring a model's (candidate) FIM |
+| **FIMbench** | The UA team's benchmark FIM dataset, and this viewer for it |
+| **FIMeval** | The evaluation app that scores candidate FIMs against a benchmark |
+| **FIMsim** | The simulation app that produces candidate FIMs |
+| **Tier 1 / 2 / 3** | Benchmark FIMs from aerial imagery (20–50 cm), PlanetScope (3–5 m) and Sentinel-1 (10 m) |
+| **FEMA BLE** | FEMA Base Level Engineering: synthetic 100- and 500-year events, formerly "Tier 4" |
+| **HWM** | High Water Mark-derived FIMs |
+| **HUC8** | 8-digit USGS Hydrologic Unit Code (sub-basin) |
+| **AOI** | Area of interest: the `.gpkg` outline of a FIM's domain |
+| **Return period / recurrence** | How rare an event is, e.g. 100-year. From USGS gauges and/or NWM |
+| **NWM** | NOAA National Water Model |
+| **SDML** | Surface Dynamics Modeling Lab (UA), owner of the `sdmlab` bucket |
+| **CIROH** | Cooperative Institute for Research to Operations in Hydrology, the program funding this work |
+| **Tethys** | Tethys Platform, the Django-based framework the app is packaged in |
+| **Handoff** | Tethys mechanism for one app to open another with parameters (§1.1) |
+| **Centroid / extent** | The point and polygon representations of a FIM on the map |
+
+### B. Links
+
+| What | Link |
+|---|---|
+| Live app | https://fimbench.tethys.ciroh.org/ |
+| FIMeval | https://fimeval.tethys.ciroh.org/ (login) |
+| Repo | https://github.com/Aquaveo/fimbench-gui |
+| FIMeval repo | https://github.com/Aquaveo/tethysapp-fimeval-gui |
+| Deploy repo and issues | https://github.com/CIROH-UA/tethysportal-ciroh |
+| Catalog | https://sdmlab.s3.amazonaws.com/FIM_Database/FIM_Viz/catalog_core.json |
+| FIMeval Python package | https://pypi.org/project/fimeval/ |
+| OpenProject | https://scrum.aquaveo.com/work_packages/22176 |
+| Tethys Platform docs | https://docs.tethysplatform.org/ |
+| MapLibre GL JS docs | https://maplibre.org/maplibre-gl-js/docs/ |
+
+### C. Access and credentials
+
+No secrets are needed to develop or run FIMbench. The data is public, and production is built by the portal repo's GitHub Actions. This list covers what you need access *to*, and who grants it.
+
+| Access | From | Used for |
+|---|---|---|
+| GitHub: write on `Aquaveo/fimbench-gui` | Nathan Swain | Branches, PRs |
+| GitHub: issues on `CIROH-UA/tethysportal-ciroh` | Any GitHub account (public repo); a portal maintainer approves | Deploy requests |
+| OpenProject account + personal API token | Your Aquaveo lead | Tickets and time. Keep the token in a file outside the repo |
+| CIROH portal login (HydroShare or portal account) | Self-service | Testing "Run in FIMeval" on production |
