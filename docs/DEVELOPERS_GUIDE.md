@@ -422,8 +422,8 @@ That differs from a plain `npm run build` in three ways:
 
 1. **`--base=/`**: `vite.config.ts` hardcodes `base: '/apps/fimbench-gui/'` for production,
    which suits a multi-app portal. The standalone site is served at `/`, and without the
-   override the page is blank. PR #20 (making the base configurable with `VITE_BASE_URL`) is
-   therefore not needed. See §7.
+   override the page is blank. PR #20 (making the base configurable with `VITE_BASE_URL`) was
+   closed unmerged for that reason.
 2. **`VITE_FIMEVAL_ORIGIN`**: without it, "Run in FIMeval" points at the FIMbench host and
    returns a 404. That is exactly what happened after the first deploy; it was fixed in portal
    issue #115 / PR #116.
@@ -512,21 +512,19 @@ context.*
 
 The go-live ticket FE18 (24024) was closed on 2026-12-03 after the handoff was verified end
 to end on production. The FIMeval-side ticket [22865](https://scrum.aquaveo.com/work_packages/22865)
-(FIMEVAL-BE18, the handoff receiver) is still marked New, although that code is merged and
-deployed. Close it.
+(FIMEVAL-BE18, the handoff receiver) was closed on 2026-12-15, since its code is merged and
+deployed.
 
 ### 7.2 Known issues and tech debt (not ticketed)
 
 | Issue | Where | Notes |
 |---|---|---|
-| Header logo link returns a 404 in production | `reactapp/components/HeaderBar.tsx:10` | Hardcoded to `https://tethys.ciroh.org/apps/fimbench-gui/`, the old multi-app URL. It should point to `/` or the standalone site; check with Nathan which. Small fix. |
-| Out-of-date line on the in-app docs page | `reactapp/src/DocsPage.tsx:502` | Says the Return Period filter is "UI present; filter logic pending". It works (`reactapp/src/utils/filters.ts`). |
+| Header logo link returns a 404 in production | `reactapp/components/HeaderBar.tsx` | **Fixed in PR [#35](https://github.com/Aquaveo/fimbench-gui/pull/35)**, which also fixes the next row. It needs a merge and a deploy (§5.2) to reach production. |
+| Out-of-date Return Period line on the in-app docs page | `reactapp/src/DocsPage.tsx` | **Fixed in PR #35.** |
 | The README is out of date | `README.md` | Still describes a local MinIO mirror, a UI-only Return Period filter, "Quality" (now "Product Category"), and Tier 4 (now `FEMA_BLE`). The project structure section is incomplete. |
 | Data URLs are hardcoded | `Map.tsx:193`, `Map.tsx:531`, `utils/minio.ts:1` | The catalog, tile and file URLs point at `sdmlab.s3.amazonaws.com` directly. `reactapp/.env` (`VITE_BUCKET_URL`, `VITE_CATALOG_KEY`, `VITE_VIZ_TILES*`) and the Tethys custom settings in `app.py` appear unused by the frontend. Confirm before removing anything. |
 | `tile_proxy` controller looks unused | `tethysapp/fimbench_gui/controllers.py` | It is left over from the MinIO setup. The frontend now loads tiles straight from S3. |
 | Placeholder overlay config | `reactapp/src/config.ts` (`FIM_IMAGE_CONFIG`) | Test images from Wikimedia, referenced nowhere. Dead code. |
-| PR [#20](https://github.com/Aquaveo/fimbench-gui/pull/20) still open | GitHub | "Make Vite base path configurable via VITE_BASE_URL". Production uses `--base=/` instead (§5.3), so it is not needed. Close it, or merge it if a cleaner build line is wanted. |
-| Stale branches | GitHub and local clones | Remote branches `feat/fema-ble-metadata-and-filter-fixes`, `task/9-edge-cases` and `task/9-lint-fixes` are left over from merged work, and old clones may hold about 20 merged local branches. Check each is merged, then delete it. |
 
 ### 7.3 Waiting on others
 
