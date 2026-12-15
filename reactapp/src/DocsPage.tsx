@@ -499,7 +499,7 @@ export default function DocsPage() {
               <li><strong>HUC8 ID</strong> — free-text input for an exact watershed identifier</li>
               <li><strong>State</strong> — multi-select dropdown of U.S. states</li>
               <li><strong>Date Range</strong> — start and end date pickers</li>
-              <li><strong>Return Period</strong> — 100-year / 500-year dropdown <em>(UI present; filter logic pending)</em></li>
+              <li><strong>Return Period</strong> — 100-year / 500-year dropdown; applies to FEMA BLE records (event-based records have no return period and always pass)</li>
             </ul>
             <p>
               When a HUC8 ID is entered, the State and Date Range filters become inactive —
