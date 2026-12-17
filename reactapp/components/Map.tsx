@@ -5,8 +5,6 @@ import { tierColors, TIER_LABELS } from '../src/utils/tierColors';
 import maplibregl, {
   type ExpressionSpecification,
   type LngLatLike,
-  type RasterSourceSpecification,
-  type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Filters } from '../src/types/filters';
@@ -20,6 +18,7 @@ import { DOWNLOAD_ICON_SVG, OPEN_IN_ICON_SVG } from './DownloadIcon';
 import { fimevalHandoffUrl } from '../src/utils/fimevalHandoff';
 import { COLORS } from '../src/theme';
 import { formatYmd } from '../src/utils/dateFormat';
+import { BASEMAPS, createStyle, type BasemapName } from '../src/utils/basemaps';
 
 // Escape HTML so catalog-sourced strings can't inject markup into the tooltip.
 function escapeHtml(s: unknown): string {
@@ -178,17 +177,6 @@ function buildClickPopupHtml(rec: Partial<CatalogRecord>): string {
   `;
 }
 
-// -----------------------------
-// Basemaps
-// -----------------------------
-const BASEMAPS = {
-  Street:
-    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-  Topographic:
-    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
-  Satellite:
-    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-};
 
 const CATALOG_URL = 'https://sdmlab.s3.amazonaws.com/FIM_Database/FIM_Viz/catalog_core.json';
 const ZOOM_CROSSFADE_START = 7;
@@ -345,25 +333,6 @@ const DEFAULT_VIEW: ViewState = {
 };
 
 // -----------------------------
-// Style
-// -----------------------------
-function createStyle(basemapUrl: string): StyleSpecification {
-  const basemapSource: RasterSourceSpecification = {
-    type: 'raster',
-    tiles: [basemapUrl],
-    tileSize: 256,
-  };
-
-  return {
-    version: 8,
-    sources: {
-      basemap: basemapSource,
-    },
-    layers: [{ id: 'basemap-layer', type: 'raster', source: 'basemap' }],
-  };
-}
-
-// -----------------------------
 // Main Component
 // -----------------------------
 
@@ -379,7 +348,7 @@ const Map = forwardRef<MapHandle, MapProps>(function Map(
   const mapRef = useRef<maplibregl.Map | null>(null);
   const viewStateRef = useRef<ViewState>(DEFAULT_VIEW);
   const [basemap, setBasemap] =
-    useState<keyof typeof BASEMAPS>('Topographic');
+    useState<BasemapName>('Topographic');
 
   const catalogRef = useRef<CatalogRecord[]>([]);    // all catalog records, loaded once
   const selectedSiteIdsRef = useRef<Set<string>>(selectedSiteIds ?? new Set());  // readable inside map.on('load') closure
@@ -966,7 +935,7 @@ const Map = forwardRef<MapHandle, MapProps>(function Map(
           <select
             value={basemap}
             onChange={(e) =>
-              setBasemap(e.target.value as keyof typeof BASEMAPS)
+              setBasemap(e.target.value as BasemapName)
             }
           >
             {Object.keys(BASEMAPS).map((name) => (

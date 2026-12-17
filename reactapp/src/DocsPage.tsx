@@ -480,8 +480,9 @@ export default function DocsPage() {
               you zoom in.
             </p>
             <p>
-              Three basemaps are available — <strong>Street</strong>, <strong>Topographic</strong>,
-              and <strong>Satellite</strong> — switchable via the basemap control on the map.
+              Five basemaps are available — <strong>Street</strong>, <strong>Topographic</strong>,
+              <strong>Satellite</strong>, <strong>Imagery + Labels</strong> and{' '}
+              <strong>Imagery + Labels + Roads</strong> — switchable via the basemap control on the map.
               Clicking any feature on the map highlights it and jumps the data table to the row
               containing that record.
             </p>
