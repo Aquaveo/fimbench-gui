@@ -116,7 +116,8 @@ https://fimeval.tethys.ciroh.org/handoff/fimeval-gui/run-evaluation/
 
 **The FIMeval host is baked in at build time.** `fimevalOrigin()` reads
 `VITE_FIMEVAL_ORIGIN` and falls back to the page's own origin, which is right for a
-multi-app portal or local dev. Production sets it in the portal Dockerfile (§5.3). If FIMeval
+multi-app portal. Local dev gets it from the committed `reactapp/.env.development` (§2.5), and
+production sets it in the portal Dockerfile (§5.3). If FIMeval
 ever moves to a new hostname, FIMbench must be **rebuilt and redeployed**. Changing a runtime
 setting is not enough.
 
@@ -178,7 +179,7 @@ The dev server has three harmless quirks:
 
 - **Broken logo images.** The header and footer images are served by Tethys under `/static/fimbench_gui/`, and Vite has no Tethys behind it.
 - **502 errors in the console.** `vite.config.ts` proxies `/apps` to Tethys on `:8000`, so those requests fail when Tethys isn't running.
-- **"Run in FIMeval" opens a blank page.** Without `VITE_FIMEVAL_ORIGIN` the link points at `localhost:5173/handoff/...`, which doesn't exist (§1.1). Add the variable to `reactapp/.env` (below) and restart Vite.
+- **"Run in FIMeval" goes to the live FIMeval site**, not a local one. `reactapp/.env.development` points it there (§2.5). If the button does nothing, you're on a branch from before PR [#35](https://github.com/Aquaveo/fimbench-gui/pull/35): add the variable yourself (below) and restart Vite.
 
 ### 2.3 Inside Tethys (to test the Python side)
 
@@ -190,7 +191,7 @@ cd reactapp && npm run build && cd ..    # builds into tethysapp/fimbench_gui/pu
 tethys manage start        # http://localhost:8000/apps/fimbench-gui/
 ```
 
-The four custom settings (`s3_allowed_host`, `s3_bucket_url`, `s3_catalog_key`, `s3_viz_tiles`) are marked required, but the frontend doesn't read them (§7.2). Any non-empty value works. The bucket URLs from the `.env` below are the sensible choice.
+The four custom settings (`s3_allowed_host`, `s3_bucket_url`, `s3_catalog_key`, `s3_viz_tiles`) are marked required, but the frontend doesn't read them (§7.2). Any non-empty value works. The real values are the sensible choice: `sdmlab.s3.amazonaws.com`, `https://sdmlab.s3.amazonaws.com/FIM_Database`, `FIM_Viz/catalog_core.json`, and `https://sdmlab.s3.amazonaws.com/FIM_Database/FIM_Viz/tiles/{z}/{x}/{y}.pbf`.
 
 ### 2.4 Reproducing the production build
 
@@ -206,12 +207,17 @@ Images under `/static/` will still be broken. In production those paths are rewr
 
 ### 2.5 Environment variables
 
-`reactapp/.env` is gitignored and not in the repo. Create it yourself:
+Only one variable matters, and the repo sets it for you in dev mode:
 
 ```sh
-# reactapp/.env
-VITE_FIMEVAL_ORIGIN=https://fimeval.tethys.ciroh.org   # used: the "Run in FIMeval" target
+# reactapp/.env.development (committed; loaded by `npm run dev` only)
+VITE_FIMEVAL_ORIGIN=https://fimeval.tethys.ciroh.org   # the "Run in FIMeval" target
 ```
+
+Production builds and tests don't load that file. Production gets the variable from the
+Dockerfile (§5.3). For personal overrides, use `reactapp/.env.development.local` or
+`reactapp/.env`; both are gitignored. Vite lets `.env.development` beat `.env`, so in dev mode only
+`.env.development.local` can override the committed value.
 
 | Variable | Used? | What it does |
 |---|---|---|
@@ -304,7 +310,7 @@ Points to know:
 |---|---|
 | A new catalog field in the table or popup | Add it to `CatalogRecord` → map it in `recordFromCatalog` (and `FIMRecord`) → table column in `FIMTable.tsx` and/or popup row in `Map.tsx` (`buildClickPopupHtml`) |
 | A new filter | `types/filters.ts` (type + default) → UI in `FilterSidebar.tsx` → logic in `recordMatchesFilters` (with tests) → the condition in `Map.tsx`'s filter effect that decides between tier-only and site-id filtering |
-| A basemap | `BASEMAPS` in `Map.tsx` (or in `src/utils/basemaps.ts` once the hybrid-basemap branch merges, §7) |
+| A basemap | `BASEMAPS` in `Map.tsx` (or in `src/utils/basemaps.ts` once PR #36 merges, §7) |
 | Text on the Documentation page | `src/DocsPage.tsx` |
 | A tier color | `src/utils/tierColors.ts`, and update the legend and CLAUDE.md |
 
@@ -496,21 +502,21 @@ Workflow habits:
 
 ## 7. Open work and known issues
 
-*As of 2026-12-15. OpenProject is the source of truth for status; this section adds the
+*As of 2026-12-17. OpenProject is the source of truth for status; this section adds the
 context.*
 
 ### 7.1 Open tickets (children of [22176](https://scrum.aquaveo.com/work_packages/22176))
 
 | Ticket | Status | What it is | Next step |
 |---|---|---|---|
-| [24928](https://scrum.aquaveo.com/work_packages/24928) FE19: Developer's Guide | New | This guide | Done on branch `docs/fe19-developers-guide`. Open the PR, then close the ticket. |
-| *(no ticket)* Hybrid basemaps | Built, not merged | "Imagery + Labels" and "Imagery + Labels + Roads" basemap options, shown to the UA team in Dec 2026 | Branch `feat/imagery-hybrid-basemap` (tested, 133 unit tests pass). Ask the UA team which option they want, drop the other if needed, and open a PR. Labels currently draw under the FIM points; moving them on top is a small change. Ticket it as FE20. |
+| [25386](https://scrum.aquaveo.com/work_packages/25386) FE20: Hybrid basemaps | Closed (PR open) | "Imagery + Labels" and "Imagery + Labels + Roads" basemap options, shown to the UA team in Dec 2026 | PR [#36](https://github.com/Aquaveo/fimbench-gui/pull/36) (133 unit tests pass) needs a merge and a deploy. Ask the UA team which option they want. To drop one, delete its entry in `BASEMAPS`. Labels currently draw under the FIM points; moving them on top is a small change. |
 | [22626](https://scrum.aquaveo.com/work_packages/22626) Testing & security hardening | In development, 25% | Load testing, edge cases, parsing robustness, security audit | XSS and path-traversal checks were done in PR #19. Load-testing notes are in [`load-testing-analysis.md`](load-testing-analysis.md). The rest of the checklist is in the ticket. |
 | [23594](https://scrum.aquaveo.com/work_packages/23594) FE14: Country filter | New | Country filter for future non-US floods | **Blocked on the UA team.** They have not decided how countries will appear in the catalog. Today the only non-US token is `MX`, which is dropped from the State list (PR #28). |
 | [22633](https://scrum.aquaveo.com/work_packages/22633) Manuscript review | On hold, 35% | Review the FIMbench paper's platform section | Waiting on the UA team. Our draft text is in [`paper_platform_section.md`](../paper_platform_section.md). |
 | [22397](https://scrum.aquaveo.com/work_packages/22397) HWM date-extraction note | On hold | A docs note on how High Water Mark dates are derived | Waiting on the UA team for the method. |
 
-The go-live ticket FE18 (24024) was closed on 2026-12-03 after the handoff was verified end
+FE19 ([24928](https://scrum.aquaveo.com/work_packages/24928), this guide) was closed on
+2026-12-15; the guide's PR is [#34](https://github.com/Aquaveo/fimbench-gui/pull/34). The go-live ticket FE18 (24024) was closed on 2026-12-03 after the handoff was verified end
 to end on production. The FIMeval-side ticket [22865](https://scrum.aquaveo.com/work_packages/22865)
 (FIMEVAL-BE18, the handoff receiver) was closed on 2026-12-15, since its code is merged and
 deployed.
@@ -519,8 +525,9 @@ deployed.
 
 | Issue | Where | Notes |
 |---|---|---|
-| Header logo link returns a 404 in production | `reactapp/components/HeaderBar.tsx` | **Fixed in PR [#35](https://github.com/Aquaveo/fimbench-gui/pull/35)**, which also fixes the next row. It needs a merge and a deploy (§5.2) to reach production. |
+| Header logo link returns a 404 in production | `reactapp/components/HeaderBar.tsx` | **Fixed in PR [#35](https://github.com/Aquaveo/fimbench-gui/pull/35)**, which also fixes the next two rows. It needs a merge and a deploy (§5.2) to reach production. |
 | Out-of-date Return Period line on the in-app docs page | `reactapp/src/DocsPage.tsx` | **Fixed in PR #35.** |
+| "Run in FIMeval" did nothing in local dev | `reactapp/.env.development` | **Fixed in PR #35**, which commits the dev-mode FIMeval origin (§2.5). No deploy needed. |
 | The README is out of date | `README.md` | Still describes a local MinIO mirror, a UI-only Return Period filter, "Quality" (now "Product Category"), and Tier 4 (now `FEMA_BLE`). The project structure section is incomplete. |
 | Data URLs are hardcoded | `Map.tsx:193`, `Map.tsx:531`, `utils/minio.ts:1` | The catalog, tile and file URLs point at `sdmlab.s3.amazonaws.com` directly. `reactapp/.env` (`VITE_BUCKET_URL`, `VITE_CATALOG_KEY`, `VITE_VIZ_TILES*`) and the Tethys custom settings in `app.py` appear unused by the frontend. Confirm before removing anything. |
 | `tile_proxy` controller looks unused | `tethysapp/fimbench_gui/controllers.py` | It is left over from the MinIO setup. The frontend now loads tiles straight from S3. |
