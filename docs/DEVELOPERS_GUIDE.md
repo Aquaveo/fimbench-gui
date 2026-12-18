@@ -70,7 +70,7 @@ and deploy run in the portal repo's GitHub Actions.
 |---|---|
 | Priorities, PR review and merging, ticket billing | Nathan Swain (Aquaveo, project architect; merges PRs to `main`) |
 | Production deploys, the portal repo, Dockerfiles | Gio (GitHub `romer8`), handing over to James |
-| Catalog and metadata content, schema changes | Dipsikha Devi (UA) |
+| Technical questions on the UA side, including catalog and metadata changes | Supath Dhital (UA), the main technical contact for FIMbench from December 2026. Dipsikha Devi, who maintained the catalog, left UA that month. |
 | FIMbench science, methodology, the manuscript | Dr. Sagy Cohen, Dr. Anupal Baruah, Supath Dhital (UA) |
 
 Email addresses for the UA team are in the [README](../README.md#contact).
@@ -126,7 +126,7 @@ to the handoff. That is expected.
 
 ### 1.2 The data side
 
-The UA team owns all of the data. Dipsikha Devi maintains it. FIMbench reads three things,
+The UA team owns all of the data. Dipsikha Devi maintained it until leaving UA in December 2026; ask Supath Dhital who maintains it now. FIMbench reads three things,
 all public, from `https://sdmlab.s3.amazonaws.com/FIM_Database/`:
 
 | Data | Path | Read by |
@@ -146,7 +146,7 @@ Things to know about the data:
   for the Info modal (description and references) and the `.json` export.
 - Tiers: `Tier_1`, `Tier_2`, `Tier_3`, `FEMA_BLE` (formerly Tier 4), `HWM`. Tier colors are listed in
   CLAUDE.md.
-- To ask the UA team for a catalog change, send Dipsikha one consolidated list. That
+- To ask the UA team for a catalog change, send Supath one consolidated list. That
   worked better than a stream of small requests.
 
 ---
